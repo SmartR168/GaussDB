@@ -2,13 +2,13 @@
 
 基于 **GaussDB、Java 11 与 JDBC** 实现客户、银行卡、理财产品及资产管理，使用中文命令行菜单完成开户、开卡、申购、赎回和销户；配套 SQL、云端运行日志、截图与数据库运维记录。
 
-本仓库对应课程的**实验五**。在基础业务和管理运维之外，完成了**数据查询与分析**、**数据正确性与可靠性**两个进阶方向。
+本仓库对应课程的**实验五**。在基础业务和管理运维之外，完成了**数据查询与分析**、**数据正确性与可靠性**两个课程示例方向，并补充实现**业务功能扩展**、**性能优化**、**权限与管理改进**、**交互与工程实现**四个方向。
 
 ![中文菜单查询客户详情](evidence/22_menu_client_detail.png)
 
 *菜单实际输出：客户基本信息、银行卡与资产详情。*
 
-**快速导航：** [环境与运行](#环境与运行) · [基础功能](#基础功能) · [进阶一：报表分析](#进阶一报表分析) · [进阶二：事务与并发](#进阶二事务与并发) · [管理与运维](#管理与运维) · [测试与结果](#测试与结果) · [问题处理与总结](docs/实验记录.md)
+**快速导航：** [环境与运行](#环境与运行) · [基础功能](#基础功能) · [进阶一：报表分析](#进阶一报表分析) · [进阶二：事务与并发](#进阶二事务与并发) · [进阶三：业务功能扩展](#进阶三业务功能扩展) · [进阶四：性能优化](#进阶四性能优化) · [进阶五：权限与管理改进](#进阶五权限与管理改进) · [进阶六：交互与工程实现](#进阶六交互与工程实现) · [管理与运维](#管理与运维) · [测试与结果](#测试与结果) · [问题处理与总结](docs/实验记录.md)
 
 ## 实验记录与材料
 
@@ -115,7 +115,16 @@ bash scripts/run.sh launch
 | 4 | 开户 | 11 | 客户资产汇总 |
 | 5 | 开卡 | 12 | 产品持仓 |
 | 6 | 销卡 | 13 | 指定日期区间月度统计 |
-| 7 | 销户 | 0 | 退出 |
+| 7 | 销户 | 14 | 导出三类报表 CSV |
+| 15 | 卡余额 | 21 | 赎回到卡 |
+| 16 | 入金 | 22 | 收益结算 |
+| 17 | 转账 | 23 | 收益查询 |
+| 18 | 资金流水 | 24 | 冻结资产 |
+| 19 | 额度与利率 | 25 | 解冻资产 |
+| 20 | 扣卡申购 | 26 | 交易事件 |
+| 27 | 审计日志 | 0 | 退出 |
+
+菜单 1—14 对应讲义基础业务与报表，15—27 对应进阶扩展（资金账户、额度、计息、冻结与审计）。
 
 ## 基础功能
 
@@ -150,7 +159,7 @@ DAO 和业务层共同核对影响行数，修改或删除不存在记录时不�
 - 客户资产报表：银行卡数、持仓数、金额、收益、可用金额和冻结金额；保留零持仓客户。
 - 产品持仓报表：资产数、不同客户数、金额、收益及冻结金额。
 - 月度报表：起日包含、止日不含，按显式 `YYYY-MM` 分组。
-- 通过菜单 11—13 查询，或执行 `bash scripts/run.sh reports` 导出 UTF-8 CSV。
+- 通过菜单 11—13 查询，或执行 `bash scripts/run.sh reports [起日 止日]` 导出 UTF-8 CSV；不传日期时默认 2018-07-01 至 2018-08-01。
 
 卡与资产分别预聚合后再关联客户，验证两张卡、三项资产时金额为 **304**，不会被连接放大为 **608**；测试覆盖零持仓与 7 月 31 日、8 月 1 日边界，夹具最后回滚。
 
@@ -176,6 +185,72 @@ DAO 和业务层共同核对影响行数，修改或删除不存在记录时不�
 实现位置：[Service.java](src/expt/db/finance/Service.java)、[ScenarioTest.java](src/expt/db/finance/ScenarioTest.java)、[`command_request` 与 `transaction_event`](scripts/01_schema.sql)。完整说明见 [进阶实现](docs/进阶实现.md)。
 
 两项进阶按课程的**复杂性与技术深度（8 分）、新颖性与改进价值（6 分）、全面性与验证充分性（6 分）**说明实现与证据，不按功能数量或每个方向 10 分计算。
+
+## 进阶三：业务功能扩展
+
+**目标：** 补齐资金账户、转账、额度与计息，使"钱从哪来、够不够、赚多少"成为可查询可校验的数据。
+
+- **账户余额**：`account_balance` 以卡号为主键，`balance>=0` 由约束拒绝透支；开卡建 0 余额行，销卡要求余额归零。
+- **资金流水**：`fund_flow` 只增不改，记录方向、金额、变动后余额、关联动作与对手方，使"余额 = 流水净额"成为可执行核对。
+- **收益计算**：`产品利率 × 持有天数` 整数计息，结果存 `asset_income`，不改动讲义原始 `a_income` 种子值。
+- **额度管理**：`product_quota` 有总额度与已售额度，申购占用、赎回释放，并有 `sold_quota<=total_quota` 约束。
+- 新增命令入金、转账、扣卡申购、赎回到卡、收益结算、冻结、解冻，全部复用既有幂等命令框架。
+
+转账按**卡号字典序**锁定两个余额行，互为反向的两笔并发转账不会死锁。验收覆盖零余额开卡、越权入金、重放不重复移动资金、超额度、超余额、365 天计息等于 3、冻结禁赎、赎回返还本金与利息等场景，双卡余额最终等于入金加利息（1003）。
+
+实现位置：[Service.java](src/expt/db/finance/Service.java)、[dao/](src/expt/db/finance/dao)、[04_advanced_schema.sql](scripts/04_advanced_schema.sql)、[04_advanced_seed.sql](scripts/04_advanced_seed.sql)、[AdvancedTest.java](src/expt/db/finance/AdvancedTest.java)。运行 `bash scripts/run.sh advanced`。
+
+## 进阶四：性能优化
+
+**目标：** 用可复现的对比说明索引与批量写入的实际效果，而不是只声明"加了索引"。
+
+- 为新增访问路径补五条索引：流水按卡与时间、流水按请求号、计息按客户、审计按操作者与时间、审计按动作。
+- 同一张表上分别用 `executeUpdate` 循环与 `addBatch`／`executeBatch` 各写 5000 行，打印耗时与加速比。
+- 对 `WHERE client_id=? AND amount>?` 在无索引与有复合索引下各跑一次 `EXPLAIN ANALYZE`，输出计划树与耗时。
+- 直接对三张真实报表 SQL 执行 `EXPLAIN ANALYZE`，使计划证据与业务查询同源。
+- 基准表在开始与结束各删除一次并断言其不存在，不污染业务数据。
+
+时长为**同一实例内的相对比较**，结论针对方法与语句而非绝对吞吐量。运行 `bash scripts/run.sh benchmark`。
+
+实现位置：[Benchmark.java](src/expt/db/finance/Benchmark.java)、[reconcile.sql](scripts/reconcile.sql)。
+
+## 进阶五：权限与管理改进
+
+**目标：** 从"一个账号做所有事"改为按职责授权，并让失败操作同样留痕、账务可自动核对。
+
+- **三类角色**：`finance_reader`（业务表只读）、`finance_auditor`（审计类表只读，不可读业务表）、`finance_operator`（业务表增删改，不可读审计表）。角色由 `root` 创建，授权由 `db_dev` 以属主身份执行。
+- **真实登录验证越权**：用 `test` 账号分四阶段切换角色，每阶段尝试越权语句并断言 `42501`；收尾逐表 `REVOKE ALL`、撤 `USAGE`、`DROP ROLE`，复检无残留。
+- **操作审计**：`audit_log` 记录操作者、动作、目标、参数摘要、结果与 SQLSTATE，不存明文；审计写独立连接、独立事务，失败只告警不影响业务。
+- **自动核对**：`Reconcile` 把七条账务不变量写成"违反行数必须为 0"的查询，接入每次验收；`scripts/reconcile.sql` 提供数据库侧同一组查询。
+
+恢复验证需要新建实例导入备份后重跑核对，本地无法完成；本项目提供可复用的一半——主备切换后对六张表逐字节比对 SHA-256。
+
+实现位置：[RoleCheck.java](src/expt/db/finance/RoleCheck.java)、[AuditLog.java](src/expt/db/finance/dao/AuditLog.java)、[Reconcile.java](src/expt/db/finance/Reconcile.java)、[Snapshot.java](src/expt/db/finance/Snapshot.java)。运行 `bash scripts/run.sh roles <私网IP>`、`bash scripts/run.sh reconcile`。
+
+## 进阶六：交互与工程实现
+
+**目标：** 在命令行之外提供一个零新依赖的只读看板，用于现场演示与交叉检查。
+
+- 使用 JDK 自带的 `com.sun.net.httpserver`，编译仍为 `javac --release 11`，不引入任何第三方框架或 JSON 库。
+- 接口直接调用 `Service` 与 `Reports`，不重写 SQL，界面与菜单、验收脚本必然同源。
+- 只接受 `GET`，其他方法返回 `405`；只绑定回环地址，不对 VPC 开放。
+- 内置单页界面：客户编号与起止日期输入框，十个按钮覆盖客户、报表、额度、余额、流水、计息、事件与审计。
+- 缺参数返回 `400`，未知路径返回 `404`，数据库异常返回 `500` 并回传消息。
+
+运行 `bash scripts/run.sh api` 后访问 `http://127.0.0.1:8080/`。实现位置：[ApiServer.java](src/expt/db/finance/ApiServer.java)。
+
+## 进阶复现命令
+
+```bash
+bash scripts/run.sh advanced                  # 资金、额度、计息与冻结验收
+bash scripts/run.sh reconcile                 # 七条账务不变量
+bash scripts/run.sh benchmark                 # 批量写入与执行计划对比
+bash scripts/run.sh api                       # 只读看板
+bash scripts/run.sh roles <私网IP>            # 三类业务角色越权断言
+bash scripts/run.sh reports 2018-07-01 2018-08-01   # 指定区间导出报表
+```
+
+六个方向的设计、测试期望值与结果分析见 [进阶实现](docs/进阶实现.md)。
 
 ## 管理与运维
 
@@ -233,8 +308,8 @@ python3 tests/check_reports.py
 ## 目录
 
 ```text
-├── src/expt/db/finance/     # JDBC、DAO、业务、菜单与验收程序
-├── scripts/                # 安装、编译、启动、建表、种子及查询 SQL
+├── src/expt/db/finance/     # JDBC、DAO、业务、菜单、验收、基准、角色与接口服务
+├── scripts/                # 安装、编译、启动、建表、种子、扩展与查询 SQL
 ├── config/                 # 不含密码的配置模板
 ├── tests/                  # 本地报表逻辑检查
 ├── data/                   # CSV 报表与主备切换前后快照

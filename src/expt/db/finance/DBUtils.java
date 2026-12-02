@@ -18,6 +18,7 @@ public final class DBUtils implements AutoCloseable {
         Class.forName(config.getProperty("JDBC_DRIVER"));
         DriverManager.setLoginTimeout(20);
     }
+    public String user() { return config.getProperty("USER"); }
     public Connection open() throws SQLException {
         if(password==null) throw new IllegalStateException("Connection factory is closed");
         Connection c=DriverManager.getConnection(config.getProperty("DB_URL"),config.getProperty("USER"),new String(password));

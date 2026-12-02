@@ -29,7 +29,8 @@ CREATE TABLE finance.financial_asset (
 );
 CREATE TABLE finance.command_request (
  request_id VARCHAR(80) PRIMARY KEY,
- action VARCHAR(16) NOT NULL CHECK (action IN ('BUY','REDEEM')),
+ action VARCHAR(16) NOT NULL CONSTRAINT command_request_action_ext
+  CHECK (action IN ('BUY','REDEEM','DEPOSIT','TRANSFER','SETTLE','FREEZE','UNFREEZE')),
  payload_hash CHAR(64) NOT NULL,
  result_id INTEGER,
  result_code VARCHAR(16) NOT NULL CHECK (result_code IN ('PENDING','SUCCESS'))

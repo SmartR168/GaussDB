@@ -37,12 +37,14 @@ public final class Reports {
         }
     }
     public static void main(String[] args) throws Exception {
-        if(args.length!=1) throw new IllegalArgumentException("Usage: Reports config/db.properties");
+        if(args.length!=1 && args.length!=3) throw new IllegalArgumentException("Usage: Reports config/db.properties [startDate endDate]");
+        LocalDate start=args.length==3?LocalDate.parse(args[1]):LocalDate.of(2018,7,1);
+        LocalDate end=args.length==3?LocalDate.parse(args[2]):LocalDate.of(2018,8,1);
         try(DBUtils db=DBUtils.interactive(Path.of(args[0]))) {
             Reports reports=new Reports(db);
             for(String name:Arrays.asList("client","product","month")) {
-                System.out.println("REPORT "+name);
-                List<Map<String,Object>> rows=reports.run(name,LocalDate.of(2018,7,1),LocalDate.of(2018,8,1));
+                System.out.println("REPORT "+name+" "+start+" "+end);
+                List<Map<String,Object>> rows=reports.run(name,start,end);
                 DBUtils.print(rows); csv(Path.of("data/report_"+name+".csv"),rows);
             }
         }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd /root/finance-lab
-mkdir -p libs logs build data config
+mkdir -p libs logs/cloud build data config
 [ "$(uname -m)" = x86_64 ] || { echo 'Expected x86_64 client host'; exit 1; }
 FINANCE_DRIVER=/root/GaussDB_driver/Centralized/Euler2.5_X86_64
 if [ ! -d "$FINANCE_DRIVER" ]; then
@@ -26,6 +26,6 @@ cd /root/finance-lab
 set +u
 source scripts/env.sh
 set -u
-{ date -Is; hostname; uname -m; cat /etc/centos-release; java -version; javac -version; gsql --version; sha256sum libs/gaussdbjdbc.jar; } 2>&1 | tee logs/client_environment.txt
+{ date -Is; hostname; uname -m; cat /etc/centos-release; java -version; javac -version; gsql --version; sha256sum libs/gaussdbjdbc.jar; } 2>&1 | tee logs/cloud/client_environment.txt
 bash scripts/compile.sh
 echo FINANCE_CLIENT_READY

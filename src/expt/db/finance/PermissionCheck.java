@@ -19,13 +19,21 @@ public final class PermissionCheck {
         try {
             test=Provision.secret(console,"Existing password for test");
             try(Connection owner=Provision.connect(host,"finance","db_dev",dev)) {
-                System.out.println("STAGE_1 no schema and no table permission"); select(host,test,false);
-                DBUtils.update(owner,"GRANT USAGE ON SCHEMA finance TO test");
-                System.out.println("STAGE_2 schema USAGE only"); select(host,test,false);
-                DBUtils.update(owner,"GRANT SELECT ON finance.client TO test");
-                System.out.println("STAGE_3 schema USAGE + client SELECT"); select(host,test,true);
-                try(Connection restricted=Provision.connect(host,"finance","test",test)) {
-                    Checks.rejects(()->DBUtils.update(restricted,"UPDATE finance.client SET c_name=c_name WHERE c_id=1"),"42501","test remains unable to update client");
+                try {
+                    System.out.println("STAGE_1 no schema and no table permission"); select(host,test,false);
+                    DBUtils.update(owner,"GRANT USAGE ON SCHEMA finance TO test");
+                    System.out.println("STAGE_2 schema USAGE only"); select(host,test,false);
+                    DBUtils.update(owner,"GRANT SELECT ON finance.client TO test");
+                    System.out.println("STAGE_3 schema USAGE + client SELECT"); select(host,test,true);
+                    try(Connection restricted=Provision.connect(host,"finance","test",test)) {
+                        Checks.rejects(()->DBUtils.update(restricted,"UPDATE finance.client SET c_name=c_name WHERE c_id=1"),"42501","test remains unable to update client");
+                    }
+                    DBUtils.print(DBUtils.query(owner,"SELECT grantee,table_schema,table_name,privilege_type FROM information_schema.role_table_grants WHERE grantee='test' ORDER BY table_name,privilege_type"));
+                } finally {
+                    // Restore the pre-test permission state so STAGE_1 is reproducible on the next run.
+                    DBUtils.update(owner,"REVOKE SELECT ON finance.client FROM test");
+                    DBUtils.update(owner,"REVOKE USAGE ON SCHEMA finance FROM test");
+                    System.out.println("PERMISSIONS_REVOKED; test returned to the no-permission baseline");
                 }
                 DBUtils.print(DBUtils.query(owner,"SELECT grantee,table_schema,table_name,privilege_type FROM information_schema.role_table_grants WHERE grantee='test' ORDER BY table_name,privilege_type"));
             }
